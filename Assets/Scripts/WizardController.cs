@@ -1,13 +1,19 @@
+using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 // Покроковий майстер-вікторина. Машина станів: Question -> Feedback -> (наступне питання) ... -> Result.
+// Після завершення формує звіт (час, помилки, ідентифікатор сесії) і відправляє його на сервер.
 public class WizardController : MonoBehaviour
 {
     private enum State { Question, Feedback, Result }
 
-    [System.Serializable]
+    private const string PlayerNameKey = "PlayerName";
+    private const string DateFormat = "o";
+
+    [Serializable]
     public class Step
     {
         public string question;
@@ -20,6 +26,7 @@ public class WizardController : MonoBehaviour
     [SerializeField] private TMP_Text feedbackText;
     [SerializeField] private Button[] answerButtons;   // 3 кнопки відповідей
     [SerializeField] private Button nextButton;
+    [SerializeField] private QuizReportSender reportSender;
 
     // Питання можна редагувати прямо в Inspector.
     [SerializeField]
@@ -35,9 +42,14 @@ public class WizardController : MonoBehaviour
                    answers = new[] { "An info card", "A new room", "Nothing" }, correctIndex = 0 },
     };
 
+    private readonly List<QuizAnswerReport> answers = new List<QuizAnswerReport>();
+
     private State state;
     private int current;
     private int score;
+    private string sessionId;
+    private DateTime startedAt;
+    private float questionStartTime;
 
     // Щоразу, коли майстер відкривається, починаємо спочатку.
     private void OnEnable()
@@ -49,6 +61,13 @@ public class WizardController : MonoBehaviour
     {
         current = 0;
         score = 0;
+        sessionId = Guid.NewGuid().ToString();
+        startedAt = DateTime.UtcNow;
+        answers.Clear();
+
+        if (reportSender != null)
+            reportSender.HideStatus();
+
         ShowQuestion();
     }
 
@@ -68,6 +87,7 @@ public class WizardController : MonoBehaviour
             answerButtons[i].GetComponentInChildren<TMP_Text>().text = step.answers[i];
         }
         nextButton.gameObject.SetActive(false);
+        questionStartTime = Time.time;
     }
 
     // Викликають кнопки відповідей з номером 0, 1 або 2.
@@ -78,8 +98,11 @@ public class WizardController : MonoBehaviour
 
         state = State.Feedback;
         Step step = steps[current];
+        bool correct = index == step.correctIndex;
 
-        if (index == step.correctIndex)
+        RecordAnswer(step, index, correct);
+
+        if (correct)
         {
             score++;
             feedbackText.text = "Correct!";
@@ -113,10 +136,22 @@ public class WizardController : MonoBehaviour
             ShowResult();
     }
 
+    private void RecordAnswer(Step step, int index, bool correct)
+    {
+        answers.Add(new QuizAnswerReport
+        {
+            step = current + 1,
+            question = step.question,
+            selectedAnswer = step.answers[index],
+            correct = correct,
+            timeSeconds = Time.time - questionStartTime
+        });
+    }
+
     private void ShowResult()
     {
         state = State.Result;
-        string playerName = PlayerPrefs.GetString("PlayerName", RoomSettings.DefaultName);
+        string playerName = PlayerPrefs.GetString(PlayerNameKey, RoomSettings.DefaultName);
 
         stepText.text = "Result";
         questionText.text = playerName + ", your score: " + score + " of " + steps.Length;
@@ -126,5 +161,26 @@ public class WizardController : MonoBehaviour
             button.gameObject.SetActive(false);
 
         nextButton.GetComponentInChildren<TMP_Text>().text = "Restart";
+
+        if (reportSender != null)
+            reportSender.Send(BuildReport(playerName));
+    }
+
+    private QuizReport BuildReport(string playerName)
+    {
+        DateTime finishedAt = DateTime.UtcNow;
+
+        return new QuizReport
+        {
+            sessionId = sessionId,
+            playerName = playerName,
+            startedAt = startedAt.ToString(DateFormat),
+            finishedAt = finishedAt.ToString(DateFormat),
+            durationSeconds = (float)(finishedAt - startedAt).TotalSeconds,
+            score = score,
+            totalQuestions = steps.Length,
+            mistakes = steps.Length - score,
+            answers = new List<QuizAnswerReport>(answers)
+        };
     }
 }
