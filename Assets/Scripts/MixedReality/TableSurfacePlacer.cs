@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Meta.XR.MRUtilityKit;
 using UnityEngine;
 
@@ -5,14 +6,20 @@ using UnityEngine;
 // яку знайшов Scene API (MR Utility Kit), і передає інформаційному вікну місце над ним,
 // де вікно закріплюється просторовим якорем.
 //
-// Як обирається поверхня: беремо всі меблі з підписом TABLE або STORAGE (комод, шафа),
-// відкидаємо непридатні (надто низькі/високі, замалі, зайняті іншими речами зверху)
-// і рахуємо бал кожній: стіл кращий за комод, висота ближча до зручної, ближче до користувача.
-// Перемагає найвищий бал. Якщо придатних немає - предмет стає на підлогу перед користувачем.
+// Як обирається поверхня:
+// 1. Беремо всі меблі кімнати з міткою TABLE або STORAGE (комод, шафа).
+// 2. Відкидаємо непридатні: надто низькі/високі, замалі, зайняті іншими речами зверху.
+// 3. Сортуємо придатні в список пріоритету: спочатку всі столи, потім комоди;
+//    усередині кожної групи - від найближчої до користувача.
+// 4. Беремо перший елемент списку. Якщо список порожній - предмет стає на підлогу перед користувачем.
 public class TableSurfacePlacer : MonoBehaviour
 {
-    private const MRUKAnchor.SceneLabels CandidateLabels =
-        MRUKAnchor.SceneLabels.TABLE | MRUKAnchor.SceneLabels.STORAGE;
+    // Порядок міток у списку пріоритету: що раніше, то важливіше.
+    private static readonly MRUKAnchor.SceneLabels[] LabelPriority =
+    {
+        MRUKAnchor.SceneLabels.TABLE,
+        MRUKAnchor.SceneLabels.STORAGE
+    };
 
     private const float FallbackDistance = 1f;
     private const float FallbackHeightBelowHead = 1.5f;
@@ -27,19 +34,21 @@ public class TableSurfacePlacer : MonoBehaviour
     [Tooltip("Додатковий поворот моделі навколо Y, щоб вона дивилась передом на користувача.")]
     [SerializeField] private float modelYawOffset = 0f;
 
-    [Header("Вибір поверхні")]
-    [Tooltip("Найзручніша висота поверхні над підлогою (м).")]
-    [SerializeField] private float idealHeight = 0.75f;
+    [Header("Придатність поверхні")]
+    [Tooltip("Мінімальна висота верху поверхні над підлогою (м).")]
     [SerializeField] private float minHeight = 0.3f;
+    [Tooltip("Максимальна висота верху поверхні над підлогою (м).")]
     [SerializeField] private float maxHeight = 1.3f;
     [Tooltip("Мінімальна ширина й глибина верхньої площини, щоб предмет на ній вмістився (м).")]
     [SerializeField] private float minTopSize = 0.35f;
-    [Tooltip("Далі цієї відстані поверхня не отримує балів за близькість (м).")]
-    [SerializeField] private float maxUsefulDistance = 5f;
-    [SerializeField] private float tableScore = 1f;
-    [SerializeField] private float storageScore = 0.4f;
-    [SerializeField] private float heightWeight = 1f;
-    [SerializeField] private float distanceWeight = 0.5f;
+
+    // Придатна поверхня з даними для сортування.
+    private struct Candidate
+    {
+        public MRUKAnchor anchor;
+        public int priority;
+        public float distance;
+    }
 
     private struct TopSurface
     {
@@ -81,39 +90,59 @@ public class TableSurfacePlacer : MonoBehaviour
             : "[TableSurfacePlacer] No suitable table or storage, placed on the floor in front of the user");
     }
 
-    // Перебирає всі столи й комоди кімнати і повертає той, що має найбільший бал.
+    // Будує список пріоритету з усіх придатних столів і комодів і повертає його перший елемент.
     private MRUKAnchor FindBestSurface(MRUKRoom room, Vector3 headPosition, float floorY)
     {
-        MRUKAnchor best = null;
-        float bestScore = float.MinValue;
+        List<Candidate> candidates = new List<Candidate>();
 
-        foreach (MRUKAnchor candidate in room.Anchors)
+        foreach (MRUKAnchor anchor in room.Anchors)
         {
-            if (!candidate.HasAnyLabel(CandidateLabels))
+            int priority = GetLabelPriority(anchor);
+            if (priority < 0)
                 continue;
 
-            TopSurface top = GetTopSurface(candidate);
+            TopSurface top = GetTopSurface(anchor);
             float height = top.center.y - floorY;
             string rejectReason = GetRejectReason(room, top, height);
 
             if (rejectReason != null)
             {
-                Debug.Log($"[TableSurfacePlacer] {candidate.name} ({candidate.Label}): skipped, {rejectReason}");
+                Debug.Log($"[TableSurfacePlacer] {anchor.name} ({anchor.Label}): skipped, {rejectReason}");
                 continue;
             }
 
-            float score = Score(candidate, top, height, headPosition);
-            Debug.Log($"[TableSurfacePlacer] {candidate.name} ({candidate.Label}): height {height:F2} m, " +
-                      $"top {top.width:F2}x{top.depth:F2} m, score {score:F2}");
-
-            if (score > bestScore)
+            candidates.Add(new Candidate
             {
-                bestScore = score;
-                best = candidate;
-            }
+                anchor = anchor,
+                priority = priority,
+                distance = Vector3.Distance(Flat3(top.center), Flat3(headPosition))
+            });
         }
 
-        return best;
+        // Спочатку за міткою (стіл, потім комод), потім за відстанню до користувача.
+        candidates.Sort((a, b) => a.priority != b.priority
+            ? a.priority.CompareTo(b.priority)
+            : a.distance.CompareTo(b.distance));
+
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            Candidate candidate = candidates[i];
+            Debug.Log($"[TableSurfacePlacer] #{i + 1}: {candidate.anchor.name} ({candidate.anchor.Label}), " +
+                      $"{candidate.distance:F2} m from user");
+        }
+
+        return candidates.Count > 0 ? candidates[0].anchor : null;
+    }
+
+    // Індекс мітки в LabelPriority; -1, якщо це не стіл і не комод.
+    private static int GetLabelPriority(MRUKAnchor anchor)
+    {
+        for (int i = 0; i < LabelPriority.Length; i++)
+        {
+            if (anchor.HasAnyLabel(LabelPriority[i]))
+                return i;
+        }
+        return -1;
     }
 
     // null - поверхня придатна; інакше - причина, чому ні.
@@ -128,16 +157,6 @@ public class TableSurfacePlacer : MonoBehaviour
         if (room.IsPositionInSceneVolume(top.center + Vector3.up * OccupiedCheckHeight))
             return "something else stands on top";
         return null;
-    }
-
-    private float Score(MRUKAnchor candidate, TopSurface top, float height, Vector3 headPosition)
-    {
-        float labelScore = candidate.HasAnyLabel(MRUKAnchor.SceneLabels.TABLE) ? tableScore : storageScore;
-        float heightScore = 1f - Mathf.Clamp01(Mathf.Abs(height - idealHeight) / idealHeight);
-        float distance = Vector3.Distance(Flat3(top.center), Flat3(headPosition));
-        float distanceScore = 1f - Mathf.Clamp01(distance / maxUsefulDistance);
-
-        return labelScore + heightWeight * heightScore + distanceWeight * distanceScore;
     }
 
     // Центр і розміри верхньої площини меблів у світових координатах.
