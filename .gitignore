@@ -31,7 +31,7 @@ sysinfo.txt
 ._*
 
 # --- Crash reports ---
-mono_crash.*.json
+mono_crash.*
 
 # --- Mock server runtime data ---
 MockServer/data/
