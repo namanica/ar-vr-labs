@@ -21,6 +21,9 @@ public class TeaCup : MonoBehaviour
     private Grabbable grabbable;
     private float lookTimer;
 
+    // Скрипт стоїть на рідині Tea, сама чашка - її батько.
+    private Transform Cup => transform.parent != null ? transform.parent : transform;
+
     public bool IsFull { get; private set; }
 
     private void Awake()
@@ -75,7 +78,7 @@ public class TeaCup : MonoBehaviour
     {
         SetFull(false);
         lookTimer = 0f;
-        reporter.Report(RoomEventType.TeaDrunk, cupName, DrinkMessage);
+        reporter.Report(RoomEventType.TeaDrunk, cupName, DrinkMessage, Cup);
     }
 
     private void SetFull(bool full)
