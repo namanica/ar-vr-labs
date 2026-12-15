@@ -16,7 +16,7 @@ public class TeaCup : MonoBehaviour
     [SerializeField] private Vector3 mouthOffset = new Vector3(0f, -0.08f, 0.05f);
     [SerializeField] private float lookDistance = 0.8f;
     [SerializeField] private float lookAngle = 30f;
-    [SerializeField] private float drinkLookSeconds = 1f;
+    [SerializeField] private float drinkLookSeconds = 3f;
 
     private Grabbable grabbable;
     private float lookTimer;
