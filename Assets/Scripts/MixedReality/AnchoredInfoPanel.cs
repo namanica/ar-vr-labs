@@ -28,12 +28,6 @@ public class AnchoredInfoPanel : MonoBehaviour
     private OVRSpatialAnchor anchor;
     private string anchorState = FailedState;
 
-    // Віртуальна сітка кімнати (EffectMesh) не перекриває вікно.
-    private void Awake()
-    {
-        UiOnTop.Apply(gameObject);
-    }
-
     // Викликає TableSurfacePlacer, коли Scene API завантажив кімнату й поставив грамофон.
     public async void Place(Pose besideObjectPose)
     {
