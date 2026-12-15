@@ -1,7 +1,5 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.UI;
 
 // Тимчасове повідомлення про подію: кружечок статусу мережі + текст.
 // Висить над предметом, якого стосується (книга, гітара, грамофон, чашка), рухається разом з ним
@@ -10,9 +8,6 @@ using UnityEngine.UI;
 [RequireComponent(typeof(CanvasGroup))]
 public class ToastView : MonoBehaviour
 {
-    // Властивість UI-шейдерів Unity і TextMeshPro, яка задає перевірку глибини.
-    private const string ZTestProperty = "unity_GUIZTestMode";
-
     [SerializeField] private NetworkStatusView status;
     [SerializeField] private float visibleSeconds = 2.5f;
     [SerializeField] private float fadeSeconds = 0.3f;
@@ -42,7 +37,7 @@ public class ToastView : MonoBehaviour
         rect = (RectTransform)transform;
         baseScale = transform.localScale;
         group.alpha = 0f;
-        DrawOnTopOfEverything();
+        UiOnTop.Apply(gameObject);
     }
 
     public void Show(NetworkState state, string message, Transform about)
@@ -115,17 +110,6 @@ public class ToastView : MonoBehaviour
         }
 
         return new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
-    }
-
-    // Вимикає перевірку глибини для всіх елементів тосту: вони малюються поверх стін і меблів.
-    private void DrawOnTopOfEverything()
-    {
-        foreach (Graphic graphic in GetComponentsInChildren<Graphic>(true))
-        {
-            Material onTop = new Material(graphic.materialForRendering);
-            onTop.SetInt(ZTestProperty, (int)CompareFunction.Always);
-            graphic.material = onTop;
-        }
     }
 
     private IEnumerator HideAfterDelay()

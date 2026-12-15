@@ -1,11 +1,17 @@
 using UnityEngine;
 
 // Інфо-картка: коли з'являється, стає над своїм предметом і повертається лицем до гравця.
+// Малюється поверх стін і меблів, тому завжди читається повністю.
 public class InfoCard : MonoBehaviour
 {
     [SerializeField] private Transform target;   // предмет, про який картка
     [SerializeField] private Transform head;     // CenterEyeAnchor
     [SerializeField] private float gap = 0.1f;   // відступ між верхом предмета і низом картки
+
+    private void Awake()
+    {
+        UiOnTop.Apply(gameObject);
+    }
 
     private void OnEnable()
     {
