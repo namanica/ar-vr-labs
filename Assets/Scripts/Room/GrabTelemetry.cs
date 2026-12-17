@@ -12,6 +12,9 @@ public class GrabTelemetry : MonoBehaviour
 
     private Grabbable grabbable;
 
+    // Скрипт стоїть на дочірньому ISDK-об'єкті, сам предмет (книга, гітара) - його батько.
+    private Transform Item => transform.parent != null ? transform.parent : transform;
+
     private void Awake()
     {
         grabbable = GetComponentInParent<Grabbable>();
@@ -33,6 +36,6 @@ public class GrabTelemetry : MonoBehaviour
     {
         // Рахуємо лише перше захоплення: якщо предмет уже тримають іншою рукою, це не нове взяття.
         if (evt.Type == PointerEventType.Select && grabbable.SelectingPointsCount == 1)
-            reporter.Report(eventType, itemName, toastMessage);
+            reporter.Report(eventType, itemName, toastMessage, Item);
     }
 }

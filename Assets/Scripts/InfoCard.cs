@@ -1,11 +1,39 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Інфо-картка: коли з'являється, стає над своїм предметом і повертається лицем до гравця.
+// Малюється поверх стін і меблів, тому завжди читається повністю.
 public class InfoCard : MonoBehaviour
 {
     [SerializeField] private Transform target;   // предмет, про який картка
     [SerializeField] private Transform head;     // CenterEyeAnchor
     [SerializeField] private float gap = 0.1f;   // відступ між верхом предмета і низом картки
+
+    // Картки, які зараз видно: за ними тост дізнається, чи зайняте місце над предметом.
+    private static readonly List<InfoCard> VisibleCards = new List<InfoCard>();
+
+    private float HalfHeight => ((RectTransform)transform).rect.height * transform.lossyScale.y * 0.5f;
+
+    // Висота верхнього краю картки цього предмета, якщо картка зараз відкрита.
+    public static bool TryGetVisibleTop(Transform item, out float top)
+    {
+        foreach (InfoCard card in VisibleCards)
+        {
+            if (card.target != item)
+                continue;
+
+            top = card.transform.position.y + card.HalfHeight;
+            return true;
+        }
+
+        top = 0f;
+        return false;
+    }
+
+    private void Awake()
+    {
+        UiOnTop.Apply(gameObject);
+    }
 
     private void OnEnable()
     {
@@ -14,11 +42,13 @@ public class InfoCard : MonoBehaviour
         foreach (Renderer r in target.GetComponentsInChildren<Renderer>())
             bounds.Encapsulate(r.bounds);
 
-        // Половина висоти картки у метрах (висота Canvas * масштаб).
-        RectTransform rect = (RectTransform)transform;
-        float halfHeight = rect.rect.height * transform.lossyScale.y * 0.5f;
+        transform.position = new Vector3(bounds.center.x, bounds.max.y + gap + HalfHeight, bounds.center.z);
+        VisibleCards.Add(this);
+    }
 
-        transform.position = new Vector3(bounds.center.x, bounds.max.y + gap + halfHeight, bounds.center.z);
+    private void OnDisable()
+    {
+        VisibleCards.Remove(this);
     }
 
     private void LateUpdate()

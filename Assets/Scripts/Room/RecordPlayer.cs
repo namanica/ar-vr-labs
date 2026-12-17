@@ -37,7 +37,9 @@ public class RecordPlayer : MonoBehaviour
 
         speaker.clip = record.Clip;
         speaker.Play();
-        reporter.Report(RoomEventType.TrackPlayed, record.Title, NowPlayingPrefix + record.Title);
+        // Snap-зона - дочірній об'єкт грамофона, тост показуємо над самим грамофоном.
+        Transform gramophone = transform.parent != null ? transform.parent : transform;
+        reporter.Report(RoomEventType.TrackPlayed, record.Title, NowPlayingPrefix + record.Title, gramophone);
     }
 
     private void HandleRecordRemoved(IInteractorView interactor)

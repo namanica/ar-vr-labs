@@ -16,10 +16,13 @@ public class TeaCup : MonoBehaviour
     [SerializeField] private Vector3 mouthOffset = new Vector3(0f, -0.08f, 0.05f);
     [SerializeField] private float lookDistance = 0.8f;
     [SerializeField] private float lookAngle = 30f;
-    [SerializeField] private float drinkLookSeconds = 1f;
+    [SerializeField] private float drinkLookSeconds = 3f;
 
     private Grabbable grabbable;
     private float lookTimer;
+
+    // Скрипт стоїть на рідині Tea, сама чашка - її батько.
+    private Transform Cup => transform.parent != null ? transform.parent : transform;
 
     public bool IsFull { get; private set; }
 
@@ -75,7 +78,7 @@ public class TeaCup : MonoBehaviour
     {
         SetFull(false);
         lookTimer = 0f;
-        reporter.Report(RoomEventType.TeaDrunk, cupName, DrinkMessage);
+        reporter.Report(RoomEventType.TeaDrunk, cupName, DrinkMessage, Cup);
     }
 
     private void SetFull(bool full)
